@@ -1,0 +1,6 @@
+{
+  "name": "Lily Bouquet — 3D Code-Art Studio",
+  "description": "An interactive WebGL2 3D botanical code-art bouquet with blooming Stargazer lilies, golden-spiral roses, pleated wrap, and an orbiting Blue Morpho butterfly, ready for GitHub Pages.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
