@@ -12,12 +12,27 @@
   #root {
     width: 100%;
     height: 100%;
+    height: 100dvh;
     margin: 0;
     padding: 0;
     overflow: hidden;
     background-color: #040203;
     font-family: var(--font-sans);
+    -webkit-tap-highlight-color: transparent;
   }
+
+  button {
+    touch-action: manipulation;
+  }
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 .font-display {
@@ -43,8 +58,8 @@ input[type='range'].studio-slider {
 input[type='range'].studio-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 13px;
-  height: 13px;
+  width: 16px;
+  height: 16px;
   border-radius: 50%;
   background: #ff69aa;
   border: 2px solid #0d0a0c;
@@ -57,13 +72,140 @@ input[type='range'].studio-slider::-webkit-slider-thumb:hover {
 }
 
 input[type='range'].studio-slider::-moz-range-thumb {
-  width: 13px;
-  height: 13px;
+  width: 16px;
+  height: 16px;
   border-radius: 50%;
   background: #ff69aa;
   border: 2px solid #0d0a0c;
   box-shadow: 0 0 0 1px rgba(255, 105, 170, 0.48);
   transition: transform 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes ambientBarPulse {
+  0%,
+  100% {
+    transform: scaleY(0.35);
+    opacity: 0.65;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+.ambient-bar {
+  transform-origin: bottom center;
+  animation: ambientBarPulse 1.4s ease-in-out infinite;
+}
+
+.ambient-bar-1 {
+  animation-delay: 0s;
+}
+
+.ambient-bar-2 {
+  animation-delay: 0.28s;
+  animation-duration: 1.15s;
+}
+
+.ambient-bar-3 {
+  animation-delay: 0.52s;
+  animation-duration: 1.6s;
+}
+
+@keyframes sealPulse {
+  0%,
+  100% {
+    transform: scale(0.95);
+    opacity: 0.45;
+  }
+  50% {
+    transform: scale(1.16);
+    opacity: 0.9;
+  }
+}
+
+.seal-pulse-ring {
+  animation: sealPulse 2.8s ease-in-out infinite;
+}
+
+@keyframes letterSheetEnter {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.letter-sheet-enter {
+  animation: letterSheetEnter 0.65s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes fireflyDrift {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.8);
+    opacity: 0.15;
+  }
+  30% {
+    opacity: 0.85;
+  }
+  55% {
+    transform: translate3d(18px, -26px, 0) scale(1.15);
+    opacity: 0.95;
+  }
+  80% {
+    opacity: 0.45;
+  }
+  100% {
+    transform: translate3d(-12px, -48px, 0) scale(0.75);
+    opacity: 0.12;
+  }
+}
+
+.firefly-orb {
+  animation: fireflyDrift 9s ease-in-out infinite alternate;
+}
+
+@keyframes fallingPetal {
+  0% {
+    transform: translate3d(0, -10vh, 0) rotate(var(--start-rot, 0deg));
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  50% {
+    transform: translate3d(var(--sway-x, 40px), 52vh, 0)
+      rotate(calc(var(--start-rot, 0deg) + 140deg));
+  }
+  90% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate3d(calc(var(--sway-x, 40px) * -0.4), 112vh, 0)
+      rotate(calc(var(--start-rot, 0deg) + 320deg));
+    opacity: 0;
+  }
+}
+
+.falling-petal {
+  animation: fallingPetal 18s linear infinite;
+}
+
+@keyframes lovePetalFloat {
+  0%,
+  100% {
+    transform: translate(-50%, -50%) translateY(0px);
+  }
+  50% {
+    transform: translate(-50%, -50%) translateY(-10px);
+  }
+}
+
+.love-petal-float {
+  animation: lovePetalFloat 7s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {

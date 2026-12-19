@@ -15,6 +15,7 @@ import {
   StudioSettings,
   TAU,
 } from './constants';
+import { ButterflyHandle, createButterfly } from './butterfly';
 import { GlowingSceneGeometry, buildGlowingSceneGeometry } from './glowingGeometry';
 import {
   AsciiGlowCompositePass,
@@ -93,6 +94,7 @@ export class GlowingLiliesEngine {
   private readonly budMesh: THREE.Mesh;
   private readonly glitterPoints: THREE.Points;
   private readonly lilyNodes: LilyRenderNodes[] = [];
+  private readonly butterfly: ButterflyHandle;
 
   // Full-screen post-processing materials
   private readonly smokeMat: THREE.ShaderMaterial;
@@ -259,6 +261,12 @@ export class GlowingLiliesEngine {
     this.glitterPoints = new THREE.Points(this.geoBundle.glitterGeo, this.glitterMat);
     this.glitterPoints.frustumCulled = false;
     this.sparkScene.add(this.glitterPoints);
+
+    // Iridescent 3D Blue Morpho butterfly hovering above the blooming lilies
+    this.butterfly = createButterfly();
+    this.butterfly.setHdrScale(this.hdrScale);
+    this.hdrScene.add(this.butterfly.group);
+    this.sparkScene.add(this.butterfly.trailPoints);
 
     // Post-processing shaders & shared fullscreen quad
     this.smokeMat = createSmokeMaterial(palette);
@@ -431,6 +439,7 @@ export class GlowingLiliesEngine {
 
     // Temporarily place full-bloom lilies & bud at neutral pose
     this.greeneryMesh.visible = false;
+    this.butterfly.group.visible = false;
     this.budMat.uniforms.uFill.value = 2.0;
     this.budMat.uniforms.uGlow.value = 1.0;
     this.budMat.uniforms.uKindMode.value = 1.0;
@@ -464,6 +473,7 @@ export class GlowingLiliesEngine {
 
     // Restore visibility & uniforms
     this.greeneryMesh.visible = true;
+    this.butterfly.group.visible = true;
     this.budMat.uniforms.uKindMode.value = 0.0;
     for (const node of this.lilyNodes) {
       node.filamentMesh.visible = true;
@@ -698,6 +708,14 @@ export class GlowingLiliesEngine {
     this.glitterMat.uniforms.uSeconds.value = seconds;
     this.glitterMat.uniforms.uPhase.value = phase;
 
+    // Update orbiting 3D butterfly and its luminous fairy-dust trail above the lilies
+    this.butterfly.update(
+      seconds,
+      phase,
+      this.settings.bloomOverride,
+      this.renderer.getPixelRatio(),
+    );
+
     // Smooth camera preset interpolation vs free OrbitControls
     const dampAlpha = this.isSoftwareGl ? 1.0 : 1 - Math.exp(-5.5 * Math.max(dt, 0.001));
     if (this.settings.cameraMode === 'portrait') {
@@ -739,6 +757,7 @@ export class GlowingLiliesEngine {
     // PASS 2: Material Kind-ID pass (tells ASCII ramp & neon glow which botanical element occupies each cell)
     this.greeneryMat.uniforms.uKindMode.value = 1.0;
     this.budMat.uniforms.uKindMode.value = 1.0;
+    this.butterfly.setKindMode(true);
     for (const node of this.lilyNodes) {
       node.petalMat.uniforms.uKindMode.value = 1.0;
       node.filamentMat.uniforms.uKindMode.value = 1.0;
@@ -756,6 +775,7 @@ export class GlowingLiliesEngine {
     // Restore additive glass blending
     this.greeneryMat.uniforms.uKindMode.value = 0.0;
     this.budMat.uniforms.uKindMode.value = 0.0;
+    this.butterfly.setKindMode(false);
     this.greeneryMat.blending = THREE.AdditiveBlending;
     this.budMat.blending = THREE.AdditiveBlending;
     for (const node of this.lilyNodes) {
@@ -899,6 +919,7 @@ export class GlowingLiliesEngine {
 
     this.controls.dispose();
     this.geoBundle.dispose();
+    this.butterfly.dispose();
     this.greeneryMat.dispose();
     this.budMat.dispose();
     this.glitterMat.dispose();

@@ -70,7 +70,7 @@ export const StudioDock: React.FC<StudioDockProps> = ({
   const isRecording = recordingProgress !== null;
 
   return (
-    <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center w-[min(860px,calc(100vw-24px))] pointer-events-none">
+    <div className="fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] sm:bottom-4 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center w-[min(860px,calc(100vw-20px))] pointer-events-none">
       {/* Transient notice or active recording progress */}
       {(exportNotice || isRecording) && !dockHidden && (
         <div className="mb-2 px-3.5 py-1.5 rounded-lg bg-[#0d0a0c]/95 border border-white/10 text-xs text-[#ece0e6] flex items-center gap-3 pointer-events-auto">
@@ -120,7 +120,7 @@ export const StudioDock: React.FC<StudioDockProps> = ({
       >
         {/* Expandable Appearance & Shader Drawer */}
         {drawerOpen && (
-          <div className="mb-2 p-4 rounded-xl bg-[#0d0a0c]/95 border border-white/10 text-xs text-[#dacdd4]">
+          <div className="mb-2 p-4 max-h-[46dvh] overflow-y-auto overscroll-contain rounded-xl bg-[#0d0a0c]/95 border border-white/10 text-xs text-[#dacdd4]">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
               {/* Column 1: Palette, Framing & Layers */}
               <div className="space-y-3">
@@ -402,8 +402,8 @@ export const StudioDock: React.FC<StudioDockProps> = ({
           </div>
 
           {/* Row 2: Render Style | Camera Presets | Tune & Capture */}
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 border-t border-white/8">
-            <div className="flex items-center gap-1 bg-white/5 p-0.5 rounded-lg">
+          <div className="flex items-center sm:justify-between gap-2 pt-1 border-t border-white/8 overflow-x-auto no-scrollbar sm:flex-wrap">
+            <div className="flex items-center gap-1 bg-white/5 p-0.5 rounded-lg shrink-0">
               {RENDER_MODES.map((m) => (
                 <button
                   key={m.id}
@@ -420,7 +420,7 @@ export const StudioDock: React.FC<StudioDockProps> = ({
               ))}
             </div>
 
-            <div className="flex items-center gap-1 bg-white/5 p-0.5 rounded-lg">
+            <div className="flex items-center gap-1 bg-white/5 p-0.5 rounded-lg shrink-0">
               {CAMERA_MODES.map((c) => (
                 <button
                   key={c.id}
@@ -437,7 +437,7 @@ export const StudioDock: React.FC<StudioDockProps> = ({
               ))}
             </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
                 onClick={() => setDrawerOpen((v) => !v)}
