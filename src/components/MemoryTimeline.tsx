@@ -2,17 +2,23 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Camera,
   Check,
+  Download,
   ImagePlus,
   Pencil,
   Plus,
+  RotateCcw,
   Trash2,
   X,
 } from 'lucide-react';
 import {
+  DEFAULT_MEMORIES,
   MemoryItem,
+  clearLocalDraft,
   compressImageFile,
-  loadMemories,
-  saveMemories,
+  downloadMemoriesJson,
+  fetchStaticMemories,
+  loadLocalDraft,
+  saveLocalDraft,
 } from '../utils/memoriesStorage';
 
 interface MemoryTimelineProps {
@@ -21,12 +27,84 @@ interface MemoryTimelineProps {
   onNotice?: (message: string) => void;
 }
 
+const FALLBACK_EXTS = ['jpg', 'jpeg', 'png', 'webp'] as const;
+
+/**
+ * Renders a memory photo. For relative "./assets/N.ext" files, automatically
+ * tries jpg / jpeg / png / webp so numbered images work regardless of format.
+ */
+const MemoryPhoto: React.FC<{
+  src: string;
+  alt: string;
+  onMissing: () => void;
+}> = ({ src, alt, onMissing }) => {
+  const [attempt, setAttempt] = useState(0);
+
+  const candidates = (() => {
+    const match = src.match(/^(\.\/assets\/\d+)\.(jpg|jpeg|png|webp)$/i);
+    if (!match) return [src];
+    const base = match[1];
+    const primary = match[2].toLowerCase();
+    const ordered = [primary, ...FALLBACK_EXTS.filter((ext) => ext !== primary)];
+    return ordered.map((ext) => `${base}.${ext}`);
+  })();
+
+  useEffect(() => {
+    setAttempt(0);
+  }, [src]);
+
+  const activeSrc = candidates[attempt];
+  if (!activeSrc) return null;
+
+  return (
+    <img
+      src={activeSrc}
+      alt={alt}
+      loading="lazy"
+      onError={() => {
+        if (attempt + 1 < candidates.length) {
+          setAttempt((a) => a + 1);
+        } else {
+          onMissing();
+        }
+      }}
+      className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+    />
+  );
+};
+
 export const MemoryTimeline: React.FC<MemoryTimelineProps> = ({ open, onClose, onNotice }) => {
-  const [memories, setMemories] = useState<MemoryItem[]>(() => loadMemories());
+  const [memories, setMemories] = useState<MemoryItem[]>(() =>
+    DEFAULT_MEMORIES.map((m) => ({ ...m })),
+  );
+  const [hasLocalDraft, setHasLocalDraft] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [storageWarning, setStorageWarning] = useState<string | null>(null);
+  const [missingIds, setMissingIds] = useState<Set<string>>(() => new Set());
   const fileInputsRef = useRef<Record<string, HTMLInputElement | null>>({});
+
+  // Load shared static ./memories/memories.json (or local unsaved draft if the user edited locally)
+  useEffect(() => {
+    let active = true;
+    const draft = loadLocalDraft();
+    if (draft) {
+      setMemories(draft);
+      setHasLocalDraft(true);
+      setLoading(false);
+      return;
+    }
+    fetchStaticMemories().then((items) => {
+      if (!active) return;
+      setMemories(items);
+      setHasLocalDraft(false);
+      setLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -37,27 +115,34 @@ export const MemoryTimeline: React.FC<MemoryTimelineProps> = ({ open, onClose, o
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onClose]);
 
-  const persist = (next: MemoryItem[]) => {
+  const persistDraft = (next: MemoryItem[]) => {
     setMemories(next);
-    const ok = saveMemories(next);
+    setHasLocalDraft(true);
+    const ok = saveLocalDraft(next);
     if (!ok) {
-      setStorageWarning('Browser storage is nearly full — try removing or using a smaller photo.');
+      setStorageWarning(
+        'Local preview storage is full — click Export memories.json now so you keep every photo.',
+      );
     } else {
       setStorageWarning(null);
     }
   };
 
   const handleFieldChange = (id: string, patch: Partial<MemoryItem>) => {
-    const next = memories.map((m) => (m.id === id ? { ...m, ...patch } : m));
-    persist(next);
+    persistDraft(memories.map((m) => (m.id === id ? { ...m, ...patch } : m)));
   };
 
   const handleUploadPhoto = async (id: string, file: File | undefined) => {
     if (!file) return;
     try {
       const dataUrl = await compressImageFile(file);
+      setMissingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
       handleFieldChange(id, { photoDataUrl: dataUrl });
-      onNotice?.('Photo added to timeline');
+      onNotice?.('Photo added — export memories.json to publish to all devices');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Could not add photo';
       setStorageWarning(msg);
@@ -72,13 +157,29 @@ export const MemoryTimeline: React.FC<MemoryTimelineProps> = ({ open, onClose, o
       caption: 'Write a little note about this day and add a favorite photo.',
       photoDataUrl: null,
     };
-    persist([...memories, newItem]);
+    persistDraft([...memories, newItem]);
     setEditing(true);
   };
 
   const handleDeleteMemory = (id: string) => {
-    persist(memories.filter((m) => m.id !== id));
+    persistDraft(memories.filter((m) => m.id !== id));
     setConfirmDeleteId(null);
+  };
+
+  const handleExport = () => {
+    downloadMemoriesJson(memories);
+    onNotice?.('Downloaded memories.json — place in public/memories/');
+  };
+
+  const handleResetToStatic = async () => {
+    clearLocalDraft();
+    setLoading(true);
+    setStorageWarning(null);
+    const items = await fetchStaticMemories();
+    setMemories(items);
+    setHasLocalDraft(false);
+    setLoading(false);
+    onNotice?.('Loaded published memories.json');
   };
 
   if (!open) return null;
@@ -99,7 +200,11 @@ export const MemoryTimeline: React.FC<MemoryTimelineProps> = ({ open, onClose, o
               Our Memories
             </h2>
             <p className="mt-1 text-[10px] sm:text-[11px] uppercase tracking-[0.22em] sm:tracking-[0.26em] text-[#cf9fb4]">
-              {memories.length} {memories.length === 1 ? 'chapter' : 'chapters'} kept
+              {loading
+                ? 'Loading chapters…'
+                : `${memories.length} ${memories.length === 1 ? 'chapter' : 'chapters'}${
+                    hasLocalDraft ? ' · local draft' : ''
+                  }`}
             </p>
           </div>
         </div>
@@ -144,10 +249,41 @@ export const MemoryTimeline: React.FC<MemoryTimelineProps> = ({ open, onClose, o
 
       {/* Main editorial timeline */}
       <div className="mx-auto max-w-[960px] px-4 pt-8 pb-[max(3.5rem,env(safe-area-inset-bottom))] sm:px-10 sm:py-14">
-        <p className="mx-auto mb-12 max-w-[540px] text-center font-display text-lg sm:text-xl italic leading-relaxed text-[#dfc4d1]">
-          Tap any photo frame to add a picture from your device, or edit the dates and notes to
-          make this timeline uniquely ours.
+        <p className="mx-auto mb-8 max-w-[540px] text-center font-display text-lg sm:text-xl italic leading-relaxed text-[#dfc4d1]">
+          {editing || hasLocalDraft
+            ? 'Edit dates, notes, and photos below, then export memories.json to update every device.'
+            : 'Every laugh, every quiet moment, and every chapter still waiting for us.'}
         </p>
+
+        {/* Export / Reset Static File Strip (shown when editing or when local edits exist) */}
+        {(editing || hasLocalDraft) && (
+          <div className="mx-auto mb-10 flex flex-wrap items-center justify-center gap-2.5 rounded-2xl border border-[#e9b9ca]/20 bg-[#1a0f17]/85 px-4 py-3 text-xs text-[#e5d5dc] max-w-[680px]">
+            <span className="text-[#cfb2c0] text-center sm:text-left">
+              To publish edits to every device, export and replace{' '}
+              <span className="font-mono-code text-[#f4bfd3]">public/memories/memories.json</span>:
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleExport}
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#e8a6c2] px-3.5 py-1.5 text-xs font-semibold text-[#21111a] hover:bg-[#f4bfd3] transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Export memories.json</span>
+              </button>
+              {hasLocalDraft && (
+                <button
+                  type="button"
+                  onClick={() => void handleResetToStatic()}
+                  className="inline-flex items-center gap-1 rounded-full border border-[#e9b9ca]/25 px-3 py-1.5 text-xs text-[#dfc4d1] hover:bg-white/10 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span>Reset</span>
+                </button>
+              )}
+            </div>
+          </div>
+        )}
 
         {storageWarning && (
           <div className="mx-auto mb-8 max-w-[600px] rounded-xl border border-[#ff8fb8]/35 bg-[#3d1a2a]/80 px-4 py-3 text-center text-xs text-[#ffdce9]">
@@ -195,32 +331,38 @@ export const MemoryTimeline: React.FC<MemoryTimelineProps> = ({ open, onClose, o
                     />
 
                     <div className="group relative overflow-hidden rounded-2xl border border-[#e9b9ca]/20 bg-[#180f16]/85 p-2.5 shadow-[0_20px_50px_rgba(0,0,0,0.45)]">
-                      {item.photoDataUrl ? (
+                      {item.photoDataUrl && !missingIds.has(item.id) ? (
                         <div className="relative aspect-[4/3] w-full overflow-hidden rounded-xl bg-[#0d070c]">
-                          <img
+                          <MemoryPhoto
                             src={item.photoDataUrl}
                             alt={item.title}
-                            className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+                            onMissing={() =>
+                              setMissingIds((prev) => {
+                                const next = new Set(prev);
+                                next.add(item.id);
+                                return next;
+                              })
+                            }
                           />
-                          <div className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-gradient-to-t from-black/80 via-black/35 to-transparent p-3 opacity-100 sm:opacity-0 transition-opacity duration-200 sm:group-hover:opacity-100 sm:focus-within:opacity-100">
-                            <button
-                              type="button"
-                              onClick={() => fileInputsRef.current[item.id]?.click()}
-                              className="inline-flex items-center gap-1.5 rounded-full bg-[#160e14]/85 border border-white/20 px-3 py-1.5 text-[11px] font-medium text-[#fff2f7] hover:bg-[#e8a6c2] hover:text-[#21111a] transition-colors cursor-pointer"
-                            >
-                              <Camera className="w-3 h-3" />
-                              Replace
-                            </button>
-                            {editing && (
+                          {editing && (
+                            <div className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-gradient-to-t from-black/80 via-black/35 to-transparent p-3">
+                              <button
+                                type="button"
+                                onClick={() => fileInputsRef.current[item.id]?.click()}
+                                className="inline-flex items-center gap-1.5 rounded-full bg-[#160e14]/88 border border-white/20 px-3 py-1.5 text-[11px] font-medium text-[#fff2f7] hover:bg-[#e8a6c2] hover:text-[#21111a] transition-colors cursor-pointer"
+                              >
+                                <Camera className="w-3 h-3" />
+                                Replace
+                              </button>
                               <button
                                 type="button"
                                 onClick={() => handleFieldChange(item.id, { photoDataUrl: null })}
-                                className="inline-flex items-center gap-1 rounded-full bg-[#160e14]/85 border border-white/20 px-3 py-1.5 text-[11px] font-medium text-[#ffb4cb] hover:bg-rose-500/30 transition-colors cursor-pointer"
+                                className="inline-flex items-center gap-1 rounded-full bg-[#160e14]/88 border border-white/20 px-3 py-1.5 text-[11px] font-medium text-[#ffb4cb] hover:bg-rose-500/30 transition-colors cursor-pointer"
                               >
                                 Remove
                               </button>
-                            )}
-                          </div>
+                            </div>
+                          )}
                         </div>
                       ) : (
                         <button
@@ -318,7 +460,7 @@ export const MemoryTimeline: React.FC<MemoryTimelineProps> = ({ open, onClose, o
                         <h3 className="font-display text-2xl sm:text-3xl font-medium text-[#fff2f7] leading-snug">
                           {item.title}
                         </h3>
-                        <p className="font-display text-lg sm:text-[19px] leading-relaxed text-[#dfd0d7]">
+                        <p className="whitespace-pre-line font-display text-lg sm:text-[19px] leading-relaxed text-[#dfd0d7]">
                           {item.caption}
                         </p>
                       </div>
@@ -331,16 +473,18 @@ export const MemoryTimeline: React.FC<MemoryTimelineProps> = ({ open, onClose, o
         </div>
 
         {/* Add Chapter Button */}
-        <div className="mt-14 flex justify-center">
-          <button
-            type="button"
-            onClick={handleAddMemory}
-            className="inline-flex items-center gap-2 rounded-full border border-[#e9b9ca]/30 bg-[#1a0f17]/85 px-6 py-3 text-sm font-medium text-[#f4bfd3] shadow-[0_12px_36px_rgba(0,0,0,0.4)] transition hover:-translate-y-0.5 hover:border-[#f4bfd3]/60 hover:bg-[#e8a6c2] hover:text-[#21111a] cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Add a memory</span>
-          </button>
-        </div>
+        {editing && (
+          <div className="mt-14 flex justify-center">
+            <button
+              type="button"
+              onClick={handleAddMemory}
+              className="inline-flex items-center gap-2 rounded-full border border-[#e9b9ca]/30 bg-[#1a0f17]/85 px-6 py-3 text-sm font-medium text-[#f4bfd3] shadow-[0_12px_36px_rgba(0,0,0,0.4)] transition hover:-translate-y-0.5 hover:border-[#f4bfd3]/60 hover:bg-[#e8a6c2] hover:text-[#21111a] cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Add a memory</span>
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -63,39 +63,48 @@ export default function App() {
     const mount = canvasMountRef.current;
     if (!mount) return;
 
-    const engine = new GlowingLiliesEngine(mount, DEFAULT_SETTINGS, {
-      onTelemetry: (next) => setTelemetry(next),
-      onUserOrbitStart: () => {
-        setSettings((prev) =>
-          prev.cameraMode === 'orbit' ? prev : { ...prev, cameraMode: 'orbit' },
-        );
-      },
-      onContextLost: (lost) => setContextLost(lost),
-    });
-    engineRef.current = engine;
+    let engine: GlowingLiliesEngine | null = null;
+    try {
+      engine = new GlowingLiliesEngine(mount, DEFAULT_SETTINGS, {
+        onTelemetry: (next) => setTelemetry(next),
+        onUserOrbitStart: () => {
+          setSettings((prev) =>
+            prev.cameraMode === 'orbit' ? prev : { ...prev, cameraMode: 'orbit' },
+          );
+        },
+        onContextLost: (lost) => setContextLost(lost),
+      });
+      engineRef.current = engine;
+    } catch {
+      setContextLost(true);
+    }
 
     return () => {
       recorderRef.current?.stop(false);
       recorderRef.current = null;
       ambientRef.current?.dispose();
       ambientRef.current = null;
-      engine.dispose();
+      engine?.dispose();
       engineRef.current = null;
     };
   }, []);
 
   const startAmbientAudio = useCallback(() => {
-    if (!ambientRef.current) {
-      ambientRef.current = new RomanticAmbientPlayer();
-      ambientRef.current.setVolume(audioVolume);
-    }
-    const player = ambientRef.current;
-    if (player.playing) return;
-    setAudioPlaying(true);
-    player.play().catch(() => {
+    try {
+      if (!ambientRef.current) {
+        ambientRef.current = new RomanticAmbientPlayer();
+        ambientRef.current.setVolume(audioVolume);
+      }
+      const player = ambientRef.current;
+      if (player.playing) return;
+      setAudioPlaying(true);
+      player.play().catch(() => {
+        setAudioPlaying(false);
+        showNotice('Tap Music to enable audio');
+      });
+    } catch {
       setAudioPlaying(false);
-      showNotice('Tap Music to enable audio');
-    });
+    }
   }, [audioVolume, showNotice]);
 
   const handleToggleAudio = useCallback(() => {

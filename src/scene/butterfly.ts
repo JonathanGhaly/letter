@@ -138,7 +138,7 @@ function buildBodyAndAntennaeGeometry(): THREE.BufferGeometry {
 
   const pos = new Float32Array(totalVerts * 3);
   const uv = new Float32Array(totalVerts * 2);
-  const idx = new Uint32Array(totalIndices);
+  const idx = new Uint16Array(totalIndices);
 
   let vOffset = 0;
   let iOffset = 0;

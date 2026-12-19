@@ -34,19 +34,21 @@ import {
 } from './glowingShaders';
 import { clamp, smoothstep } from './math';
 
-function detectSoftwareGl(): boolean {
+function isSoftwareRenderer(gl: WebGLRenderingContext | WebGL2RenderingContext): boolean {
   try {
-    const probeCanvas = document.createElement('canvas');
-    const gl = probeCanvas.getContext('webgl2');
-    if (!gl) return true;
     const ext = gl.getExtension('WEBGL_debug_renderer_info');
     const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
     const gpu = String(gl.getParameter(param) ?? '');
-    gl.getExtension('WEBGL_lose_context')?.loseContext();
     return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
   } catch {
     return false;
   }
+}
+
+function isTouchMobileDevice(): boolean {
+  if (typeof window === 'undefined') return false;
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+  return /iPhone|iPad|iPod|Android|Mobile/i.test(ua) || window.innerWidth < 768;
 }
 
 export interface GlowingEngineCallbacks {
@@ -155,28 +157,37 @@ export class GlowingLiliesEngine {
     this.settings = { ...initialSettings };
     this.currentPalette = initialSettings.palette;
     this.callbacks = callbacks;
-    this.isSoftwareGl = detectSoftwareGl();
+
+    const isMobile = isTouchMobileDevice();
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: false,
       alpha: false,
-      powerPreference: 'high-performance',
+      powerPreference: isMobile ? 'default' : 'high-performance',
       preserveDrawingBuffer: false,
     });
+    const gl = this.renderer.getContext() as WebGL2RenderingContext;
+    this.isSoftwareGl = isSoftwareRenderer(gl);
+
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.NoToneMapping;
-    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+    const dpr = window.devicePixelRatio || 1;
+    const maxPr = this.isSoftwareGl ? 1 : isMobile ? 1.5 : 2;
+    this.renderer.setPixelRatio(Math.min(dpr, maxPr));
     this.renderer.domElement.style.display = 'block';
     this.renderer.domElement.style.width = '100%';
     this.renderer.domElement.style.height = '100%';
     this.container.appendChild(this.renderer.domElement);
 
-    const gl = this.renderer.getContext() as WebGL2RenderingContext;
     const canFloat = Boolean(
       gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'),
     );
-    this.useHalfFloat = canFloat && !this.isSoftwareGl;
-    // When falling back to 8-bit target on software WebGL, encode linear HDR [0..6] safely
+    const canFloatLinear = Boolean(
+      gl.getExtension('OES_texture_half_float_linear') || gl.getExtension('OES_texture_float_linear'),
+    );
+    // Use 8-bit encoded HDR on mobile GPUs for broad iOS Safari / Android compatibility and lower RAM
+    this.useHalfFloat = !isMobile && canFloat && canFloatLinear && !this.isSoftwareGl;
+    // When falling back to 8-bit target, encode linear HDR [0..6] safely
     this.hdrScale = this.useHalfFloat ? 1.0 : 1.0 / 6.0;
 
     const { width, height } = this.measureSize();
